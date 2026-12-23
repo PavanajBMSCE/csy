@@ -1,0 +1,49 @@
+CYBER SECURITY LAB — EXPERIMENT 03
+NETWORK VULNERABILITY SCANNING USING NESSUS
+
+AIM
+Use Nessus to assess an authorized network target and prioritize vulnerabilities for remediation.
+
+SCOPE
+Scan only a VM/device you own or have written permission to assess. Never scan a public IP or college network without explicit authorization. The supplied report shows Nessus Essentials dashboard and available templates; it does NOT show a completed scan or vulnerability findings.
+
+1. PREPARE AN AUTHORIZED TARGET
+Use a second disposable VM on a host-only/internal virtual network. Record its IP from the target console:
+ip -brief address
+ip route
+
+2. INSTALL / OPEN NESSUS
+Nessus is distributed as a vendor package. Download the current Nessus Essentials package from the official Tenable site for your Linux distribution, then install the downloaded .deb package:
+sudo dpkg -i ./Nessus-*.deb
+sudo apt-get -f install -y
+sudo systemctl enable --now nessusd
+sudo systemctl status nessusd --no-pager
+
+If using a different package type, follow Tenable's current official installation instructions rather than renaming the package.
+
+3. VERIFY SERVICE AND WEB UI
+sudo ss -lntp | grep 8834
+Open https://127.0.0.1:8834 in the browser. Accept the local certificate warning only for your own Nessus instance. Complete Nessus Essentials activation and plugin initialization.
+
+4. CREATE A LAB SCAN IN THE GUI
+- Open My Scans.
+- Choose New Scan.
+- Select Basic Network Scan for a simple authorized VM assessment.
+- Enter a descriptive name such as Local-VM-Baseline.
+- Set the Targets field to the exact lab VM IP, not a subnet unless that subnet is yours.
+- Save, then launch the scan.
+- Wait for completion and open the scan results.
+
+5. REVIEW RESULTS
+Record plugin name, affected host, port/service, severity, CVSS score where available, synopsis, solution, and evidence. Prioritize Critical and High findings; validate each finding before remediation. Do not treat a plugin result as proof without checking the affected service/version.
+
+6. EXPORT AND REMEDIATE
+Use the Nessus report/export control to save the results in an appropriate format. Patch the affected software, disable unnecessary services, or restrict network exposure. Re-run the same scan profile and compare before/after results.
+
+7. SERVICE TROUBLESHOOTING
+sudo systemctl status nessusd --no-pager
+sudo journalctl -u nessusd -n 80 --no-pager
+sudo ss -lntp | grep 8834
+
+REPORT EVIDENCE / LIMITATIONS
+The report shows the Nessus Essentials My Scans page and available discovery/network assessment templates. It states that no completed target scan, vulnerability findings, CVSS scores, or rescan are supplied. The workflow above is the reproducible procedure to complete the experiment; any findings must come from your own authorized scan.

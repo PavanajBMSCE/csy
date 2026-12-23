@@ -1,0 +1,66 @@
+CYBER SECURITY LAB — EXPERIMENT 02
+FIREWALL CONFIGURATION USING IPTABLES
+
+AIM
+Configure and evaluate a Linux packet-filtering firewall using iptables.
+
+SAFETY / ENVIRONMENT
+Run only on your own Linux VM. These commands change firewall state. Keep VM console access available so you do not lock yourself out. The report's screenshots show Linux Mint; the same concepts apply to Kali. Commands below are for a disposable lab VM and localhost traffic.
+
+1. CHECK OS, PRIVILEGES AND TOOL
+cat /etc/os-release
+whoami
+sudo -v
+command -v iptables
+sudo iptables --version
+
+2. INSTALL (Debian/Kali/Linux Mint)
+sudo apt update
+sudo apt install -y iptables curl python3
+
+3. RECORD CURRENT RULES BEFORE CHANGING ANYTHING
+sudo iptables -S
+sudo iptables -L INPUT -n -v --line-numbers
+sudo iptables-save > ~/iptables-before-lab.rules
+
+4. START A LOCAL HTTP SERVER (Terminal 1)
+mkdir -p ~/iptables_lab/www
+printf '<h1>iptables lab server</h1>\n' > ~/iptables_lab/www/index.html
+cd ~/iptables_lab/www
+python3 -m http.server 8080 --bind 127.0.0.1
+
+5. TEST BASELINE (Terminal 2)
+curl -i --max-time 3 http://127.0.0.1:8080/
+Expected: HTTP/1.0 200 OK and the HTML text.
+
+6. ADD THE PORT-BASED ACCEPT RULE
+sudo iptables -I INPUT 1 -p tcp --dport 8080 -j ACCEPT
+sudo iptables -L INPUT -n -v --line-numbers
+curl -i --max-time 3 http://127.0.0.1:8080/
+The report recorded an ACCEPT rule for TCP destination port 8080 and a counter snapshot of 28 packets / 1,796 bytes. Your counters will differ.
+
+7. INSPECT COUNTERS
+sudo iptables -L INPUT -n -v --line-numbers
+sudo iptables -nvxL INPUT
+Packet and byte counters show how many packets matched each rule; they do not by themselves prove that a blocked request was tested.
+
+8. SOURCE-ADDRESS DROP RULE — CONFIGURATION DEMONSTRATION ONLY
+# Replace the example address only with an address belonging to your isolated lab VM.
+sudo iptables -I INPUT 1 -s 192.168.1.100 -j DROP
+sudo iptables -L INPUT -n -v --line-numbers
+The report showed this DROP rule with a zero counter. That proves the rule was present, not that a packet was blocked. Rule order matters: an earlier ACCEPT can match first.
+
+9. REMOVE THE LAB RULES / RESTORE BASELINE
+sudo iptables-restore < ~/iptables-before-lab.rules
+sudo iptables -S
+Stop the local server with Ctrl+C.
+
+USEFUL FILTER / INSPECTION COMMANDS
+sudo iptables -L -n -v --line-numbers
+sudo iptables -S
+sudo iptables-save
+sudo iptables -Z INPUT                 # reset counters (use only when intended)
+sudo iptables -C INPUT -p tcp --dport 8080 -j ACCEPT
+
+REPORT EVIDENCE / LIMITATIONS
+The report confirms the port-8080 ACCEPT rule, a successful local HTTP response, 28 packets and 1,796 bytes in a counter snapshot, and a source-specific DROP rule with counter zero. It explicitly notes that a successful blocked-request test was not evidenced. Do not claim that the DROP rule blocked traffic unless you test it from a separate authorized lab host and capture the result.

@@ -1,0 +1,164 @@
+CSY CYBER SECURITY LAB — EXPERIMENT 10
+SETOOLKIT (SOCIAL-ENGINEER TOOLKIT): TARGET-MACHINE SECURITY AWARENESS AND DETECTION
+
+AIM
+Understand SEToolkit (SET), the social-engineering testing framework, and examine the endpoint/network evidence documented in the supplied lab report. This guide is intentionally written as a safe awareness and detection exercise. It does not include instructions to generate, host, deliver, or execute a Meterpreter payload or to collect credentials.
+
+IMPORTANT DISTINCTION IN THE SUPPLIED MATERIAL
+The assignment PDF describes a SEToolkit-to-Metasploit payload workflow. The accompanying output report, however, documents the resulting Meterpreter session, Wireshark TCP stream, and VirusTotal analysis. It does not provide screenshots proving the SEToolkit menu selections or the exact payload-generation steps. SEToolkit and Metasploit are related tools but are not the same product. Do not describe Meterpreter commands as SEToolkit commands.
+
+SAFETY AND SCOPE
+- Use only disposable virtual machines that you own, on a host-only network.
+- Do not use real users, real credentials, public IP addresses, college networks, or third-party systems.
+- Do not distribute or execute payloads. Do not clone real login pages or collect passwords.
+- Use a benign awareness demonstration and defensive telemetry instead.
+- Windows XP is obsolete and must never be bridged to an untrusted network.
+
+1. LAB TOPOLOGY AND NETWORK CHECKS
+Prepare Kali Linux and a disposable Windows evaluation VM. Prefer a host-only virtual network with no internet route. Record each VM's address locally:
+
+# Kali terminal
+ip -brief address
+ip route
+
+# Windows target command prompt
+ipconfig
+
+Check basic reachability only between the two VMs you own:
+
+# Windows CMD — replace with the Kali host-only address
+ping <KALI_HOST_ONLY_IP>
+
+A successful reply confirms basic IP reachability; it does not prove that an application or security control is safe.
+
+2. INSTALL / VERIFY SETOOLKIT ON KALI
+
+# Kali terminal
+sudo apt update
+sudo apt install -y set
+
+# Verify whether the package and launcher are present
+apt-cache policy set
+command -v setoolkit
+setoolkit --help
+
+On Kali images where SEToolkit is already installed, the package installation may be unnecessary. If the package name differs in your repository, consult the current Kali documentation rather than downloading an untrusted installer.
+
+3. START SETOOLKIT AND IDENTIFY THE INTERFACE
+
+# Kali terminal
+sudo setoolkit
+
+SEToolkit is an interactive menu-driven social-engineering testing framework. Read the legal-use notice and menu descriptions. For this lab website, use it to understand the categories and risks; do not select workflows that generate executable payloads, clone external websites, host credential-harvesting pages, or capture passwords.
+
+4. SAFE AWARENESS DEMONSTRATION
+Use a static, locally authored awareness page that contains no login form and requests no personal information. Example:
+
+mkdir -p ~/setoolkit_awareness
+cat > ~/setoolkit_awareness/index.html <<'HTML'
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Security Awareness Lab</title></head>
+<body>
+  <h1>Security Awareness Exercise</h1>
+  <p>This local demonstration teaches users to verify URLs and report suspicious messages.</p>
+  <p>No credentials or personal information are requested or collected.</p>
+</body>
+</html>
+HTML
+
+# Start a local-only web server (Kali terminal)
+cd ~/setoolkit_awareness
+python3 -m http.server 8000 --bind 127.0.0.1
+
+Open http://127.0.0.1:8000 on the same Kali VM. This is a localhost-only awareness page, not a phishing page and not a SEToolkit payload delivery site.
+
+5. CAPTURE AND INSPECT LOCAL WEB TRAFFIC
+In a second Kali terminal:
+
+sudo tcpdump -i lo -nn -s 0 -w ~/setoolkit_awareness/awareness.pcap 'tcp port 8000'
+
+Open the local page, refresh it once or twice, then stop tcpdump with Ctrl+C.
+
+Open the capture:
+
+wireshark ~/setoolkit_awareness/awareness.pcap &
+
+Useful Wireshark display filters:
+
+http
+http.request
+http.request.method == "GET"
+tcp.port == 8000
+ip.addr == 127.0.0.1
+http.response
+
+Useful TShark commands:
+
+# Capture summary
+capinfos ~/setoolkit_awareness/awareness.pcap
+
+# Show HTTP request fields
+ tshark -r ~/setoolkit_awareness/awareness.pcap -Y 'http.request' -T fields \
+  -e frame.number -e frame.time -e ip.src -e ip.dst \
+  -e http.request.method -e http.host -e http.request.uri
+
+# Show TCP conversation statistics
+ tshark -r ~/setoolkit_awareness/awareness.pcap -q -z conv,tcp
+
+# Show packets involving the local test port
+ tshark -r ~/setoolkit_awareness/awareness.pcap -Y 'tcp.port == 8000' \
+  -T fields -e frame.number -e frame.time -e ip.src -e tcp.srcport \
+  -e ip.dst -e tcp.dstport -e tcp.flags
+
+6. REVIEW THE METERPRETER EVIDENCE IN THE SUPPLIED REPORT
+The supplied output report records an already-established Meterpreter session. The following commands are for understanding the recorded session context only; they are not SEToolkit commands and this guide does not explain how to create or deploy that session.
+
+Meterpreter command meanings:
+- sysinfo — displays operating-system and architecture information.
+- getuid — displays the user identity associated with the session.
+- dir — lists entries in the current directory.
+
+The report states that `sysinfo` was first entered at the Metasploit console and failed because it is a Meterpreter command. It worked after interacting with session 1. The recorded target was Windows XP 5.1 Build 2600 Service Pack 3, x86. The recorded user was PAVANAJ-1C44860\pavanaj. The Desktop directory listing was empty.
+
+7. WIRESHARK EVIDENCE RECORDED IN THE REPORT
+The report records a TCP conversation between 192.168.0.134 and 192.168.0.176, source port 5555 and destination port 1040. Follow TCP Stream (stream 5) showed binary data beginning with the PE `MZ` signature and the text “This program cannot be run in DOS mode”.
+
+Useful Wireshark filters when reviewing an authorized capture:
+
+ip.addr == 192.168.0.134 && ip.addr == 192.168.0.176
+tcp.port == 5555
+tcp.port == 1040
+tcp.flags.syn == 1 && tcp.flags.ack == 0
+tcp.flags.push == 1
+tcp.stream eq 5
+frame contains 4d:5a
+
+Replace the example addresses and stream number with values from the capture you are examining. A TCP stream containing PE-like bytes is evidence to investigate; it is not by itself proof of the full execution chain.
+
+8. PAYLOAD REPUTATION ANALYSIS — REPORT RESULT
+The supplied report records a VirusTotal result of 52 detections out of 71 vendors for `payload.exe`. It identifies the file as a PE executable and notes Metasploit/Meterpreter-related threat labels. This indicates broad detection by the engines that analysed that sample at that time. VirusTotal results can change, and a detection ratio is not a complete behavioural analysis.
+
+Do not upload confidential files or samples containing private information to public multi-scanner services. Follow your institution's rules for malware sample handling.
+
+9. RESULT / CONCLUSION
+The supplied evidence demonstrates a Meterpreter session examination, network traffic capture, TCP stream inspection, and payload reputation analysis in a virtual lab. The report records Windows XP system information, a user identity, TCP traffic on ports 5555 and 1040, PE-like bytes in a reconstructed stream, and 52/71 VirusTotal detections.
+
+The evidence supports the analysis workflow but does not independently establish every SEToolkit menu action described in the assignment PDF. In a viva, accurately distinguish SEToolkit (social-engineering testing framework), Metasploit (penetration-testing framework), Meterpreter (interactive payload/session environment), Wireshark (packet analyzer), and VirusTotal (multi-engine file reputation service).
+
+10. CLEANUP
+Stop the local web server and packet capture with Ctrl+C. Remove the local awareness files if no longer needed:
+
+rm -rf ~/setoolkit_awareness
+
+VIVA QUICK QUESTIONS
+1. What does SET stand for? — Social-Engineer Toolkit.
+2. What is its purpose? — Authorized social-engineering security testing and awareness assessment.
+3. Is SEToolkit the same as Metasploit? — No. They are distinct tools with different primary purposes.
+4. What is Meterpreter? — An interactive payload/session environment associated with Metasploit.
+5. What does `sysinfo` show? — System information for the active Meterpreter session.
+6. What does `getuid` show? — The user identity associated with that session.
+7. What is Wireshark used for? — Capturing and analysing network packets.
+8. What does the MZ signature indicate? — A common starting signature for Windows PE executables.
+9. What does 52/71 mean? — 52 of 71 VirusTotal engines flagged the submitted sample.
+10. Why use a host-only network? — To isolate the lab from external networks and reduce unintended exposure.

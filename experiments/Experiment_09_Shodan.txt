@@ -1,0 +1,91 @@
+CYBER SECURITY LAB — EXPERIMENT 09
+AUTOMATED IOT DEVICE VULNERABILITY ASSESSMENT USING SHODAN
+
+AIM
+Review indexed IoT service exposure with Shodan and automate authorized inventory assessment.
+
+SAFETY
+Shodan search results are indexed observations, not permission to connect to, test, log in to, or exploit a device. Query only your own assets or assets explicitly in scope. Never attempt default passwords or exploitation against search results.
+
+1. INSTALL AND VERIFY PYTHON LIBRARY
+python3 --version
+python3 -m pip install --user shodan
+python3 -m pip show shodan
+
+2. SET API KEY SAFELY
+Obtain your own API key from your Shodan account. Do not hard-code it in scripts or upload it to GitHub.
+export SHODAN_API_KEY='PASTE_YOUR_OWN_KEY_HERE'
+test -n "$SHODAN_API_KEY" && echo 'API key is set'
+
+3. BASIC CLI VERIFICATION
+shodan --help
+shodan info
+
+4. CREATE A SAFE OWN-ASSET LOOKUP SCRIPT
+cat > searchq.py <<'PY'
+import os
+import shodan
+key = os.environ.get("SHODAN_API_KEY")
+if not key:
+    raise SystemExit("Set SHODAN_API_KEY first")
+api = shodan.Shodan(key)
+owned_ip = os.environ.get("OWNED_PUBLIC_IP")
+if not owned_ip:
+    raise SystemExit("Set OWNED_PUBLIC_IP to an authorized asset IP")
+try:
+    result = api.host(owned_ip)
+    print("IP:", result.get("ip_str"))
+    print("Organization:", result.get("org"))
+    print("Operating system:", result.get("os"))
+    print("Ports:", result.get("ports", []))
+    for item in result.get("data", []):
+        print(item.get("port"), item.get("product"), item.get("version"))
+except shodan.APIError as exc:
+    print("Shodan API error:", exc)
+PY
+
+5. RUN AGAINST AN AUTHORIZED ASSET ONLY
+export OWNED_PUBLIC_IP='YOUR_OWN_PUBLIC_IP'
+python3 searchq.py
+
+6. EXPORT A MINIMAL CSV INVENTORY
+cat > iotscan.py <<'PY'
+import csv, os
+import shodan
+key = os.environ.get("SHODAN_API_KEY")
+ip = os.environ.get("OWNED_PUBLIC_IP")
+if not key or not ip:
+    raise SystemExit("Set SHODAN_API_KEY and OWNED_PUBLIC_IP")
+api = shodan.Shodan(key)
+try:
+    host = api.host(ip)
+except shodan.APIError as exc:
+    raise SystemExit(f"Shodan API error: {exc}")
+rows = []
+for service in host.get("data", []):
+    rows.append({"IP": host.get("ip_str", ip), "Port": service.get("port", ""),
+                 "Product": service.get("product", ""), "Version": service.get("version", ""),
+                 "Vulnerabilities": ";".join(service.get("vulns", {}).keys())})
+with open("shodan_report.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["IP", "Port", "Product", "Version", "Vulnerabilities"])
+    writer.writeheader()
+    writer.writerows(rows)
+print(f"Saved {len(rows)} service records to shodan_report.csv")
+PY
+python3 iotscan.py
+
+7. VERIFY CSV
+column -s, -t < shodan_report.csv
+
+8. WEB SEARCH EXAMPLES FROM THE REPORT
+The report documented broad Shodan searches such as `port:80`, `port:22`, Apache product, Windows XP, and CVE-2019-0708. Search counts are time-dependent snapshots. Use searches for exposure awareness only; do not interact with results unless authorized.
+
+9. INTERPRETATION
+The report's Python output contained one indexed service result associated with the college, port 179, with an empty hostname list and empty vulnerability list. That does not prove the device is an IoT device or vulnerability-free. The report's web counts are snapshots and are not reproducible constants.
+
+10. CLEANUP
+unset SHODAN_API_KEY
+unset OWNED_PUBLIC_IP
+
+NOTE ON SOURCE FILES
+The report references `searchq.py` and `iotscan.py` but does not include their original source. The two scripts above are newly written safe templates for authorized single-IP inventory lookup, not recovered copies of your original files.

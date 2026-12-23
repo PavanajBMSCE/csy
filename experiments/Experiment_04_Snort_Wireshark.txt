@@ -1,0 +1,86 @@
+CYBER SECURITY LAB — EXPERIMENT 04
+INTRUSION DETECTION SYSTEM USING SNORT AND WIRESHARK
+
+AIM
+Configure a network IDS and validate repeated ICMP echo-request alerts against captured loopback traffic.
+
+ENVIRONMENT
+Kali/Debian Linux, Snort 3 (Snort++), Wireshark, tcpdump, ping. The report used loopback 127.0.0.1 and Snort++ 3.13.3.0. Use a local machine only.
+
+1. INSTALL AND VERIFY TOOLS
+sudo apt update
+sudo apt install -y snort wireshark tcpdump iputils-ping
+snort -V
+wireshark --version
+tcpdump --version
+ping -V
+
+Note: package names and Snort version vary by distribution. If your distribution provides Snort 3 under a different package, use the vendor's installation guide.
+
+2. VERIFY LOOPBACK
+ip addr show lo
+ping -c 2 127.0.0.1
+
+3. CREATE A LOCAL RULE FILE
+mkdir -p ~/ids_lab
+cat > ~/ids_lab/local.rules <<'EOF'
+alert icmp any any -> 127.0.0.1 any (msg:"IDS Lab - Repeated ICMP echo requests"; itype:8; detection_filter:track by_src, count 5, seconds 10; sid:1000001; rev:1;)
+EOF
+
+This rule alerts on ICMP echo requests to loopback when the configured threshold is exceeded. Rule syntax support can vary by Snort version; validate before running.
+
+4. VALIDATE SNORT CONFIGURATION
+sudo snort -T -c /etc/snort/snort.lua -R ~/ids_lab/local.rules
+Expected: successful configuration validation. If Snort cannot find a rule keyword or config file, check `snort -V`, `snort --help`, and the local Snort 3 documentation.
+
+5. START PACKET CAPTURE (Terminal 1)
+sudo tcpdump -i lo -nn -s 0 -w ~/ids_lab/ids-test.pcap icmp
+Leave it running during the ping tests. Stop with Ctrl+C.
+
+6. GENERATE CONTROLLED ICMP TESTS (Terminal 2)
+ping -c 5 127.0.0.1
+sleep 12
+ping -c 8 127.0.0.1
+Both tests are loopback-only. The report recorded 5 requests and 8 requests, each with 0% packet loss, separated by 12 seconds.
+
+7. RUN SNORT AGAINST LOOPBACK / CAPTURE
+For live inspection, use the interface and syntax supported by your installed Snort 3 build. Check `snort --help` and `snort -L` first. Offline PCAP inspection is reproducible with:
+sudo snort -q -c /etc/snort/snort.lua -R ~/ids_lab/local.rules -r ~/ids_lab/ids-test.pcap -A alert_fast
+
+8. OPEN THE PCAP IN WIRESHARK
+wireshark ~/ids_lab/ids-test.pcap &
+
+WIRESHARK DISPLAY FILTERS
+icmp
+icmp.type == 8
+icmp.type == 0
+ip.addr == 127.0.0.1
+ip.src == 127.0.0.1 && icmp.type == 8
+frame.number == 1
+
+9. INSPECT PACKETS / TCP-RELATED FILTER REFERENCE
+# This experiment is ICMP; these TCP filters are useful for the later APT/HTTP labs.
+tcp.flags.syn == 1
+tcp.flags.syn == 1 && tcp.flags.ack == 0
+tcp.flags.ack == 1
+tcp.port == 8080
+http.request
+http.request.method == "POST"
+
+10. TSHARK QUICK ANALYSIS
+# Count packets in the capture
+tshark -r ~/ids_lab/ids-test.pcap -q -z io,stat,1
+# Print timestamp, endpoints, protocol and packet summary
+tshark -r ~/ids_lab/ids-test.pcap -T fields -e frame.time -e ip.src -e ip.dst -e _ws.col.Protocol -e _ws.col.Info
+# Export ICMP details
+tshark -r ~/ids_lab/ids-test.pcap -Y icmp -T fields -e frame.number -e frame.time -e ip.src -e ip.dst -e icmp.type -e icmp.code
+
+11. EXPECTED / REPORTED OBSERVATIONS
+The report records 27 packets total, including 26 ICMPv4 packets (13 requests + 13 replies) and 3 Snort alerts with SID 1000001. The report's baseline ping was 5/5 and repeated ping 8/8, with zero packet loss. Your run may differ.
+
+12. CLEANUP
+Stop tcpdump/Snort with Ctrl+C. Keep the PCAP and rule file as evidence, or remove the lab folder after copying the required evidence:
+ls -lh ~/ids_lab
+
+IMPORTANT
+An IDS alert indicates a matching rule pattern, not proof of a real intrusion.

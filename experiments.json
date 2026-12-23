@@ -1,0 +1,56 @@
+[
+  {
+    "number": 2,
+    "title": "Firewall Configuration Using iptables",
+    "file": "Experiment_02_iptables.txt",
+    "description": "Firewall rules, packet counters and source filtering."
+  },
+  {
+    "number": 3,
+    "title": "Network Vulnerability Scanning Using Nessus",
+    "file": "Experiment_03_Nessus.txt",
+    "description": "Authorized vulnerability assessment workflow."
+  },
+  {
+    "number": 4,
+    "title": "IDS Using Snort and Wireshark",
+    "file": "Experiment_04_Snort_Wireshark.txt",
+    "description": "ICMP detection, packet capture, Wireshark filters and TShark."
+  },
+  {
+    "number": 5,
+    "title": "APT Network Traffic Capture and Forensic Timeline",
+    "file": "Experiment_05_APT_Forensics.txt",
+    "description": "Local APT simulation, timeline extraction and alert correlation."
+  },
+  {
+    "number": 6,
+    "title": "DoS Simulation Using Slowloris",
+    "file": "Experiment_06_Slowloris.txt",
+    "description": "Controlled localhost-only HTTP connection test."
+  },
+  {
+    "number": 7,
+    "title": "Python Keyboard Input Logging Demonstration",
+    "file": "Experiment_07_Terminal_Input_Demo.txt",
+    "description": "Consent-based terminal-only input demonstration."
+  },
+  {
+    "number": 8,
+    "title": "Malware Behavioral and Network Analysis",
+    "file": "Experiment_08_Malware_Analysis.txt",
+    "description": "strace, tcpdump, Wireshark, TShark and a safe local simulator."
+  },
+  {
+    "number": 9,
+    "title": "Automated IoT Device Vulnerability Assessment Using Shodan",
+    "file": "Experiment_09_Shodan.txt",
+    "description": "Shodan API inventory and CSV export for authorized assets."
+  },
+  {
+    "number": 10,
+    "title": "SEToolKit \u2014 Target-Machine Security Awareness and Detection",
+    "file": "Experiment_10_SEToolkit_Awareness.txt",
+    "description": "SEToolKit concepts, safe local awareness demo, Meterpreter report evidence, Wireshark filters and TShark analysis."
+  }
+]

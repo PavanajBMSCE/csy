@@ -1,0 +1,53 @@
+CYBER SECURITY LAB — EXPERIMENT 07
+PYTHON KEYBOARD INPUT LOGGING DEMONSTRATION
+
+AIM
+Demonstrate explicit, consent-based keyboard input logging using Python in a local terminal and discuss ethical implications and countermeasures.
+
+SAFETY / SCOPE
+This is intentionally NOT a system-wide keylogger. It reads only lines that the user explicitly types into this program's own terminal, does not hook other applications, does not run in the background, and does not transmit data. Use synthetic sample text only. Never capture passwords or another person's input.
+
+1. VERIFY PYTHON
+python3 --version
+command -v python3
+
+2. CREATE THE PROGRAM
+mkdir -p ~/terminal_input_lab
+cd ~/terminal_input_lab
+cat > terminal_input_demo.py <<'PY'
+print("Terminal-only input demo; press Ctrl+D (EOF) to stop.")
+with open("keylog.txt", "w", encoding="utf-8") as log:
+    while True:
+        try:
+            line = input("Test text: ")
+        except EOFError:
+            break
+        log.write("".join(ch for ch in line if ch.isalpha()))
+        log.write("\\n")
+print("\\nAlphabetic sample text saved to keylog.txt.")
+PY
+chmod 700 terminal_input_demo.py
+python3 terminal_input_demo.py
+Type only synthetic data, for example:
+LabTest123! / Cyber#Security77
+Press Ctrl+D on a new line to finish.
+
+5. VERIFY OUTPUT
+cat keylog.txt
+Expected sample:
+LabTest
+CyberSecurity
+Digits and punctuation are filtered; alphabetic characters and line breaks are retained.
+
+6. VERIFY FILE METADATA
+ls -l terminal_input_demo.py keylog.txt
+file keylog.txt
+
+7. CLEAN UP
+rm -f keylog.txt
+
+REPORT EVIDENCE
+The consolidated report includes the terminal-only program and explains that the supplied screenshots show a similar demonstration on Linux Mint. It explicitly states that this is not a system-wide keyboard hook.
+
+ETHICS AND DEFENSE
+Obtain explicit permission; do not collect personal data; keep the exercise local; delete sample logs after review. Defenses include endpoint monitoring, application allowlisting, least privilege, software updates, reviewing suspicious startup entries, and MFA.

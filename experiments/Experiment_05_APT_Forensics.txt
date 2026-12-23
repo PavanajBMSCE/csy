@@ -1,0 +1,111 @@
+CYBER SECURITY LAB — EXPERIMENT 05
+APT NETWORK TRAFFIC CAPTURE AND FORENSIC TIMELINE
+
+AIM
+Reconstruct a simulated multi-stage APT timeline using local packet capture, Wireshark, TShark, NetworkMiner and Snort.
+
+SAFETY
+The supplied APT report uses a local HTTP service on 127.0.0.1:8080. Keep all simulation traffic on loopback or a private host-only network you control. This is a synthetic forensic exercise, not a real intrusion. Use dummy lab markers only.
+
+1. CHECK INTERFACES AND CREATE WORKSPACE
+ip -brief addr
+ip route
+mkdir -p ~/apt_lab/webroot
+cd ~/apt_lab
+
+The APT report's earlier reference run used 192.168.56.0/24. Its later consolidated evidence showed a local run and 0 live hosts on a host-only scan. Do not copy old addresses blindly; identify your own VM network first.
+
+2. OPTIONAL HOST DISCOVERY — OWN HOST-ONLY SUBNET ONLY
+# Replace the CIDR with your own host-only subnet after checking `ip -brief addr`.
+nmap -sn 192.168.56.0/24
+
+3. VERIFY A LOCAL TARGET SERVICE
+nmap -sS -sV -Pn -p 22,80,443,8080 127.0.0.1
+
+4. START THE LOCAL HTTP TARGET (Terminal 2)
+cd ~/apt_lab/webroot
+echo '<h1>Lab Target</h1>' > index.html
+python3 -m http.server 8080 --bind 127.0.0.1
+
+5. START FULL-PACKET CAPTURE (Terminal 1)
+sudo tcpdump -i lo -nn -s 0 -w ~/apt_lab/apt_capture.pcap
+Leave it running while you generate the controlled test traffic. Stop with Ctrl+C.
+
+6. GENERATE BENIGN RECONNAISSANCE / HTTP REQUEST TIMELINE (Terminal 3)
+# Local service discovery only
+nmap -sT -sV -Pn -p 22,80,443,8080 127.0.0.1
+# Simulated initial-access probe marker; this does not exploit the server
+curl -A 'Mozilla/5.0 (APT-Sim)' 'http://127.0.0.1:8080/index.html?lab_probe=1'
+# Simulated periodic check-ins at 5-second intervals
+for i in {1..5}; do
+  curl -s "http://127.0.0.1:8080/beacon?host=lab-host&id=$i" >/dev/null
+  sleep 5
+done
+# Upload marker is a dummy file; Python's simple server will return 501 for POST.
+printf 'SYNTHETIC_LAB_MARKER_ONLY\n' > /tmp/apt_lab_marker.txt
+curl -i -X POST -F 'file=@/tmp/apt_lab_marker.txt' http://127.0.0.1:8080/upload
+
+7. STOP SERVICES AND REVIEW CAPTURE
+Stop tcpdump with Ctrl+C. Stop Python HTTP server with Ctrl+C in its terminal.
+capinfos ~/apt_lab/apt_capture.pcap
+
+8. WIRESHARK INSPECTION
+wireshark ~/apt_lab/apt_capture.pcap &
+
+WIRESHARK DISPLAY FILTERS
+ip.addr == 127.0.0.1
+tcp.flags.syn == 1 && tcp.flags.ack == 0
+tcp.port == 8080
+http.request
+http.request.method == "GET"
+http.request.method == "POST"
+http.request.uri contains "beacon"
+http.response.code == 501
+http || tcp.port == 8080
+tcp.stream eq 0
+
+Use Statistics → Conversations and Follow → TCP Stream to correlate requests and responses.
+
+9. TSHARK TIMELINE EXPORT
+# Full packet timeline
+tshark -r ~/apt_lab/apt_capture.pcap -t ad -T fields \
+  -e frame.time -e ip.src -e ip.dst -e _ws.col.Protocol -e _ws.col.Info \
+  > ~/apt_lab/timeline_raw.txt
+
+# HTTP requests with timestamps and user agents
+tshark -r ~/apt_lab/apt_capture.pcap -Y 'http.request' -t ad -T fields \
+  -e frame.time -e ip.src -e ip.dst -e http.request.method \
+  -e http.request.uri -e http.user_agent
+
+# Export SYN packets
+tshark -r ~/apt_lab/apt_capture.pcap -Y 'tcp.flags.syn == 1 && tcp.flags.ack == 0' \
+  -T fields -e frame.time -e ip.src -e tcp.srcport -e ip.dst -e tcp.dstport
+
+# Export POST requests
+tshark -r ~/apt_lab/apt_capture.pcap -Y 'http.request.method == "POST"' \
+  -T fields -e frame.time -e ip.src -e ip.dst -e http.request.uri -e http.content_length
+
+10. NETWORKMINER (OPTIONAL GUI ANALYSIS)
+NetworkMiner is a separate tool; use its official download and licensing terms. On Linux, its runtime requirements depend on the release. The supplied APT report used Mono and NetworkMiner 3.2:
+sudo apt update
+sudo apt install -y mono-complete wget unzip
+wget 'https://www.netresec.com/?download=NetworkMiner' -O /tmp/nm.zip
+mkdir -p ~/apt_lab/NetworkMiner
+unzip /tmp/nm.zip -d ~/apt_lab/NetworkMiner
+# Locate the extracted executable before running:
+find ~/apt_lab/NetworkMiner -name NetworkMiner.exe -print
+# Run using the actual path returned by find:
+sudo mono /path/to/NetworkMiner.exe ~/apt_lab/apt_capture.pcap
+
+11. SNORT RULE VALIDATION / OFFLINE ALERT REVIEW
+The source APT report used Snort 3 Lua configuration and custom rules. Validate your rule file against your installed Snort version before processing any capture. Example local-only signatures:
+mkdir -p ~/apt_lab
+cat > ~/apt_lab/local_apt.rules <<'EOF'
+alert tcp any any -> 127.0.0.1 8080 (msg:"APT-SIM local HTTP beacon marker"; content:"beacon"; sid:1000003; rev:1;)
+alert tcp any any -> 127.0.0.1 8080 (msg:"APT-SIM local HTTP POST marker"; content:"POST"; sid:1000004; rev:1;)
+EOF
+sudo snort -T -c /etc/snort/snort.lua -R ~/apt_lab/local_apt.rules
+sudo snort -q -k none -c /etc/snort/snort.lua -R ~/apt_lab/local_apt.rules -r ~/apt_lab/apt_capture.pcap -A alert_fast
+
+12. RESULT INTERPRETATION
+The source APT report describes four simulated stages: reconnaissance, initial-access probe, periodic beaconing and a dummy HTTP POST. An HTTP 501 response means Python's simple server did not implement POST; packet visibility is not proof that data was stored remotely. The report's separate reference run recorded 196 packets and a five-second beacon cadence; the later consolidated report's local capture recorded 203 packets. Preserve which run each number belongs to.

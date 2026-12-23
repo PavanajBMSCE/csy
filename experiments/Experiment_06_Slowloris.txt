@@ -1,0 +1,69 @@
+CYBER SECURITY LAB — EXPERIMENT 06
+DENIAL-OF-SERVICE SIMULATION USING SLOWLORIS
+
+AIM
+Observe the impact of prolonged HTTP connections on an isolated test server and correlate packet and connection evidence.
+
+SAFETY
+This can exhaust web-server resources. Use only a disposable local VM, bound to 127.0.0.1. Do not run against a public host, college network, or any third-party system. Use a low socket count and short observation window. The report's historical command requested 10,000 sockets; this guide intentionally uses a small localhost-only test.
+
+1. INSTALL AND VERIFY
+sudo apt update
+sudo apt install -y apache2 curl wireshark tcpdump net-tools python3
+apache2 -v
+curl --version
+netstat --version
+
+2. START APACHE AND VERIFY
+sudo systemctl enable --now apache2
+sudo systemctl status apache2 --no-pager
+curl -i --max-time 3 http://127.0.0.1/
+Expected baseline: HTTP 200 OK and the Apache default page.
+
+3. BASELINE CONNECTION SNAPSHOT
+sudo netstat -ant | grep ':80 '
+sudo netstat -ant | grep ':80 ' | wc -l
+curl -sS -o /dev/null -w 'HTTP %{http_code} total=%{time_total}s\n' --max-time 5 http://127.0.0.1/
+
+4. START WIRESHARK
+wireshark &
+Select loopback interface `lo` and use this display filter:
+ip.addr == 127.0.0.1 && tcp.port == 80
+Baseline should show TCP handshake, HTTP GET, HTTP 200 response, and connection close.
+
+5. CONTROLLED LOCAL TEST
+The uploaded report names `slowloris.py` and records its command, but does not include that script's source code. Therefore its original code cannot be reproduced in this download. If you upload the exact script, it can be included verbatim. Use only a trusted copy of the lab's Slowloris demonstration script. Confirm its options first:
+python3 slowloris.py --help
+Run a small, brief test against loopback only, for example:
+python3 slowloris.py 127.0.0.1 -s 25
+Stop after a short observation window with Ctrl+C. Do not increase socket counts to try to crash or deny service.
+
+6. MONITOR CONNECTIONS IN ANOTHER TERMINAL
+watch -n 1 "sudo netstat -ant | grep ':80 ' | wc -l"
+
+7. CHECK APACHE STATUS / HEALTH
+sudo service apache2 status
+curl -sS -o /dev/null -w 'HTTP %{http_code} total=%{time_total}s\n' --max-time 5 http://127.0.0.1/
+
+8. WIRESHARK FILTERS
+ip.addr == 127.0.0.1 && tcp.port == 80
+tcp.port == 80 && tcp.flags.syn == 1
+tcp.port == 80 && tcp.flags.ack == 1
+http.request
+http.response
+
+9. TSHARK COUNTS / CONNECTION DETAILS
+# Packet summary for port 80
+tshark -i lo -f 'tcp port 80' -a duration:15 -T fields \
+  -e frame.time -e ip.src -e tcp.srcport -e ip.dst -e tcp.dstport -e tcp.flags
+# If a capture file was saved:
+tshark -r slowloris_lab.pcap -Y 'tcp.port == 80' -q -z conv,tcp
+
+10. STOP / RECOVER
+Stop the script with Ctrl+C. Stop Wireshark capture. Verify the server responds:
+curl -i --max-time 5 http://127.0.0.1/
+sudo systemctl restart apache2
+sudo systemctl status apache2 --no-pager
+
+REPORT OBSERVATIONS
+The report's historical run used `python3 slowloris.py 127.0.0.1 -s 10000`, recorded 53,855 packets, and showed Apache with 100 busy workers and 0 idle workers. The supplementary report recorded 657 established server-side connections and a curl timeout of 5.013606 seconds. These are historical observations, not expected outputs from the deliberately smaller test in this guide. Recovery was not recorded in the report.
